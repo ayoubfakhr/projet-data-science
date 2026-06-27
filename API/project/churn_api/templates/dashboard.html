@@ -1,0 +1,286 @@
+{% extends "base.html" %}
+{% block title %}Dashboard - Prédiction Désabonnement{% endblock %}
+{% block content %}
+<div class="page-header animate-in">
+    <h2>Dashboard</h2>
+    <p>Vue d'ensemble des performances du modèle et des données</p>
+</div>
+
+<!-- Stats -->
+<div class="stat-cards animate-in" style="animation-delay:0.1s">
+    <div class="stat-card blue">
+        <h3>Accuracy</h3>
+        <div class="value">80.7%</div>
+    </div>
+    <div class="stat-card green">
+        <h3>F1-Score</h3>
+        <div class="value">0.597</div>
+    </div>
+    <div class="stat-card orange">
+        <h3>Taux Désabonnement</h3>
+        <div class="value">26.4%</div>
+    </div>
+    <div class="stat-card red">
+        <h3>Clients</h3>
+        <div class="value">6 987</div>
+    </div>
+</div>
+
+<!-- Charts Grid -->
+<div class="grid-2 animate-in" style="animation-delay:0.2s">
+    <!-- Churn Distribution -->
+    <div class="card">
+        <div class="card-header">
+            <h3>Distribution Désabonnement</h3>
+        </div>
+        <div style="height:280px;"><canvas id="churnChart"></canvas></div>
+        <p style="margin-top:1rem;font-size:0.88rem;color:var(--gray);line-height:1.6;">
+            Ce diagramme circulaire montre la répartition des clients selon leur statut de désabonnement.
+            On observe que <strong>73.6% des clients restent fidèles</strong> tandis que <strong>26.4% se désabonnent</strong>.
+            Ce déséquilibre (environ 3 clients fidèles pour 1 désabonné) est typique des données de churn
+            et doit être pris en compte lors de l'évaluation du modèle.
+        </p>
+    </div>
+
+    <!-- Contract -->
+    <div class="card">
+        <div class="card-header">
+            <h3>Désabonnement par Contrat</h3>
+        </div>
+        <div style="height:280px;"><canvas id="contractChart"></canvas></div>
+        <p style="margin-top:1rem;font-size:0.88rem;color:var(--gray);line-height:1.6;">
+            Ce graphique en barres empilées montre le taux de désabonnement selon le type de contrat.
+            Les clients avec un <strong>contrat month-to-month ont un taux de churn de 42%</strong>,
+            contre seulement 11% pour les contrats d'un an et 3% pour les contrats de deux ans.
+            <strong>Conclusion : plus le contrat est long, plus le risque de désabonnement est faible.</strong>
+        </p>
+    </div>
+
+    <!-- Internet -->
+    <div class="card">
+        <div class="card-header">
+            <h3>Désabonnement par Service Internet</h3>
+        </div>
+        <div style="height:280px;"><canvas id="internetChart"></canvas></div>
+        <p style="margin-top:1rem;font-size:0.88rem;color:var(--gray);line-height:1.6;">
+            Ce graphique illustre l'impact du type de service internet sur le churn.
+            Les clients <strong>Fiber optic ont un taux de désabonnement de 42%</strong>, bien supérieur
+            au DSL (19%) et aux clients sans internet (11%). Cela peut s'expliquer par des prix plus élevés
+            ou des problèmes de qualité de service pour la fibre optique.
+        </p>
+    </div>
+
+    <!-- Feature Importance -->
+    <div class="card">
+        <div class="card-header">
+            <h3>Importance des Features (Odds Ratios)</h3>
+        </div>
+        <div style="height:280px;"><canvas id="featureChart"></canvas></div>
+        <p style="margin-top:1rem;font-size:0.88rem;color:var(--gray);line-height:1.6;">
+            Ce diagramme en barres horizontales montre les Odds Ratios des variables du modèle.
+            Un Odds Ratio <strong>supérieur à 1 (rouge) augmente le risque</strong> de désabonnement,
+            tandis qu'un Odds Ratio <strong>inférieur à 1 (vert) réduit le risque</strong>.
+            Les variables les plus influentes sont le type de contrat, le service internet et l'ancienneté.
+        </p>
+    </div>
+
+    <!-- Confusion Matrix -->
+    <div class="card">
+        <div class="card-header">
+            <h3>Matrice de Confusion</h3>
+        </div>
+        <div style="height:280px;"><canvas id="confusionChart"></canvas></div>
+        <p style="margin-top:1rem;font-size:0.88rem;color:var(--gray);line-height:1.6;">
+            La matrice de confusion évalue les performances du modèle sur les données de test.
+            <strong>927 vrais négatifs</strong> (clients fidèles correctement identifiés) et
+            <strong>200 vrais positifs</strong> (clients churn correctement détectés).
+            Les <strong>169 faux négatifs</strong> représentent des clients churn non détectés (coût élevé),
+            et les <strong>102 faux positifs</strong> sont des clients fidèles détectés à tort.
+        </p>
+    </div>
+
+    <!-- ROC Curve -->
+    <div class="card">
+        <div class="card-header">
+            <h3>Courbe ROC</h3>
+        </div>
+        <div style="height:280px;"><canvas id="rocChart"></canvas></div>
+        <p style="margin-top:1rem;font-size:0.88rem;color:var(--gray);line-height:1.6;">
+            La courbe ROC (Receiver Operating Characteristic) évalue la capacité du modèle à distinguer
+            les classes. L'<strong>AUC de 0.850</strong> indique une bonne performance : le modèle
+            distingue correctement les clients churn des clients fidèles dans 85% des cas.
+            La ligne en pointillés représente une classification aléatoire (AUC = 0.5).
+            Plus la courbe s'éloigne de la diagonale, meilleur est le modèle.
+        </p>
+    </div>
+</div>
+
+<!-- Quick Actions -->
+<div class="card animate-in" style="animation-delay:0.3s; margin-top:1.5rem; text-align:center; padding:2rem;">
+    <h3 style="margin-bottom:1rem; color:var(--dark);">Prédire le désabonnement d'un client</h3>
+    <p style="color:var(--gray); margin-bottom:1.5rem;">Utilisez le modèle pour évaluer le risque de désabonnement</p>
+    <a href="/api/test/" class="btn btn-primary btn-lg">
+        Lancer une prédiction
+    </a>
+</div>
+
+<script>
+const chartDefaults = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { labels: { font: { family: 'Inter', size: 12 } } } }
+};
+
+// Doughnut - Churn distribution
+new Chart(document.getElementById('churnChart'), {
+    type: 'doughnut',
+    data: {
+        labels: ['Non-Désabonnement (73.6%)', 'Désabonnement (26.4%)'],
+        datasets: [{
+            data: [73.6, 26.4],
+            backgroundColor: ['#10b981', '#ef4444'],
+            borderWidth: 0,
+            hoverOffset: 8
+        }]
+    },
+    options: {
+        ...chartDefaults,
+        cutout: '65%',
+        plugins: {
+            ...chartDefaults.plugins,
+            legend: { position: 'bottom' }
+        }
+    }
+});
+
+// Stacked bar - Contract
+new Chart(document.getElementById('contractChart'), {
+    type: 'bar',
+    data: {
+        labels: ['Month-to-month', 'One year', 'Two year'],
+        datasets: [
+            { label: 'Non-Désabonnement', data: [58, 89, 97], backgroundColor: '#10b981', borderRadius: 4 },
+            { label: 'Désabonnement', data: [42, 11, 3], backgroundColor: '#ef4444', borderRadius: 4 }
+        ]
+    },
+    options: {
+        ...chartDefaults,
+        scales: {
+            x: { stacked: true, grid: { display: false } },
+            y: { stacked: true, max: 100, ticks: { callback: v => v + '%' }, grid: { color: 'rgba(0,0,0,0.05)' } }
+        },
+        plugins: { ...chartDefaults.plugins, legend: { position: 'bottom' } }
+    }
+});
+
+// Stacked bar - Internet
+new Chart(document.getElementById('internetChart'), {
+    type: 'bar',
+    data: {
+        labels: ['DSL', 'Fiber optic', 'No Internet'],
+        datasets: [
+            { label: 'Non-Désabonnement', data: [81, 58, 89], backgroundColor: '#10b981', borderRadius: 4 },
+            { label: 'Désabonnement', data: [19, 42, 11], backgroundColor: '#ef4444', borderRadius: 4 }
+        ]
+    },
+    options: {
+        ...chartDefaults,
+        scales: {
+            x: { stacked: true, grid: { display: false } },
+            y: { stacked: true, max: 100, ticks: { callback: v => v + '%' }, grid: { color: 'rgba(0,0,0,0.05)' } }
+        },
+        plugins: { ...chartDefaults.plugins, legend: { position: 'bottom' } }
+    }
+});
+
+// Feature importance (Odds Ratios)
+fetch('/api/model-info/').then(r => r.json()).then(data => {
+    const features = data.features;
+    const ors = data.odds_ratios;
+    const sorted = features.map((f, i) => ({ name: f, or: ors[i] }))
+        .sort((a, b) => Math.abs(b.or - 1) - Math.abs(a.or - 1))
+        .slice(0, 8);
+
+    new Chart(document.getElementById('featureChart'), {
+        type: 'bar',
+        data: {
+            labels: sorted.map(f => f.name.replace('InternetService_', '').replace('Contract_', '')),
+            datasets: [{
+                label: 'Odds Ratio',
+                data: sorted.map(f => f.or),
+                backgroundColor: sorted.map(f => f.or > 1 ? 'rgba(239,68,68,0.8)' : 'rgba(16,185,129,0.8)'),
+                borderRadius: 4,
+                barThickness: 24
+            }]
+        },
+        options: {
+            indexAxis: 'y',
+            ...chartDefaults,
+            scales: {
+                x: { grid: { color: 'rgba(0,0,0,0.05)' } },
+                y: { grid: { display: false } }
+            },
+            plugins: { ...chartDefaults.plugins, legend: { display: false } }
+        }
+    });
+});
+
+// Confusion Matrix
+new Chart(document.getElementById('confusionChart'), {
+    type: 'bar',
+    data: {
+        labels: ['Prédit Non-Désabonnement', 'Prédit Désabonnement'],
+        datasets: [
+            { label: 'Réel Non-Désabonnement', data: [927, 102], backgroundColor: '#10b981', borderRadius: 4 },
+            { label: 'Réel Désabonnement', data: [169, 200], backgroundColor: '#ef4444', borderRadius: 4 }
+        ]
+    },
+    options: {
+        ...chartDefaults,
+        scales: {
+            x: { grid: { display: false } },
+            y: { grid: { color: 'rgba(0,0,0,0.05)' } }
+        },
+        plugins: { ...chartDefaults.plugins, legend: { position: 'bottom' } }
+    }
+});
+
+// ROC Curve
+const fpr = [0, 0.01, 0.05, 0.1, 0.2, 0.3, 0.5, 1.0];
+const tpr = [0, 0.15, 0.45, 0.58, 0.75, 0.85, 0.95, 1.0];
+new Chart(document.getElementById('rocChart'), {
+    type: 'line',
+    data: {
+        labels: fpr.map(v => v.toFixed(2)),
+        datasets: [
+            {
+                label: 'ROC (AUC = 0.850)',
+                data: tpr,
+                borderColor: '#6366f1',
+                backgroundColor: 'rgba(99,102,241,0.1)',
+                fill: true,
+                tension: 0.4,
+                pointRadius: 4,
+                pointHoverRadius: 6
+            },
+            {
+                label: 'Aléatoire',
+                data: fpr,
+                borderColor: '#94a3b8',
+                borderDash: [5, 5],
+                fill: false,
+                pointRadius: 0
+            }
+        ]
+    },
+    options: {
+        ...chartDefaults,
+        scales: {
+            x: { title: { display: true, text: 'FPR', font: { weight: '600' } }, grid: { color: 'rgba(0,0,0,0.05)' } },
+            y: { title: { display: true, text: 'TPR', font: { weight: '600' } }, grid: { color: 'rgba(0,0,0,0.05)' } }
+        },
+        plugins: { ...chartDefaults.plugins, legend: { position: 'bottom' } }
+    }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,302 @@
+{% extends "base.html" %}
+{% block title %}Résultat - Prédiction Désabonnement{% endblock %}
+{% block content %}
+<div class="page-header animate-in">
+    <h2>Résultat de la Prédiction</h2>
+    <p>Analyse détaillée du risque de désabonnement du client</p>
+</div>
+
+<!-- Main Result Card -->
+<div class="card animate-in" style="animation-delay:0.1s; border-left: 4px solid var(--primary);">
+    <div id="resultContent" style="text-align:center; padding: 2rem 0;">
+        <div class="spinner" style="width:40px;height:40px;border-width:4px;"></div>
+        <p style="margin-top:1rem;color:var(--gray);">Chargement du résultat...</p>
+    </div>
+</div>
+
+<!-- Details Grid -->
+<div class="grid-2 animate-in" style="animation-delay:0.2s; margin-top:1.5rem;">
+    <!-- Input Variables -->
+    <div class="card">
+        <div class="card-header">
+            <h3>Variables du Client</h3>
+        </div>
+        <div id="inputVars" style="display:grid;gap:0.75rem;"></div>
+    </div>
+
+    <!-- Influential Variables -->
+    <div class="card">
+        <div class="card-header">
+            <h3>Variables les Plus Influentes</h3>
+        </div>
+        <div id="featureChart" style="height:300px;"></div>
+    </div>
+</div>
+
+<!-- Odds Ratios Table -->
+<div class="card animate-in" style="animation-delay:0.3s; margin-top:1.5rem;">
+    <div class="card-header">
+        <h3>Coefficients du Modèle (Odds Ratios)</h3>
+    </div>
+    <div id="oddsTable" style="overflow-x:auto;"></div>
+</div>
+
+<!-- Recommendation -->
+<div class="card animate-in" style="animation-delay:0.4s; margin-top:1.5rem;">
+    <div class="card-header">
+        <h3>Recommandation</h3>
+    </div>
+    <div id="recommendation" style="font-size:1.05rem;color:var(--dark);line-height:1.8;"></div>
+</div>
+
+<!-- Back Button -->
+<div style="text-align:center;margin-top:2rem;margin-bottom:2rem;">
+    <a href="/api/test/" class="btn btn-secondary btn-lg">
+        Nouvelle Prédiction
+    </a>
+</div>
+
+<script>
+const featureLabels = {
+    'gender': 'Genre',
+    'SeniorCitizen': 'Senior',
+    'Partner': 'Partenaire',
+    'Dependents': 'Personnes à charge',
+    'tenure': 'Ancienneté (mois)',
+    'MonthlyCharges': 'Frais mensuels',
+    'TotalCharges': 'Total facturé',
+    'InternetService_Fiber_optic': 'Fibre optique',
+    'InternetService_No': 'Pas d\'internet',
+    'Contract_One_year': 'Contrat 1 an',
+    'Contract_Two year': 'Contrat 2 ans',
+};
+
+const featureColors = {
+    'gender': 'var(--gray)',
+    'SeniorCitizen': 'var(--warning)',
+    'Partner': 'var(--danger)',
+    'Dependents': 'var(--secondary)',
+    'tenure': 'var(--primary)',
+    'MonthlyCharges': 'var(--success)',
+    'TotalCharges': 'var(--success)',
+    'InternetService_Fiber_optic': 'var(--danger)',
+    'InternetService_No': 'var(--danger)',
+    'Contract_One_year': 'var(--primary)',
+    'Contract_Two year': 'var(--primary)',
+};
+
+// Load result from sessionStorage
+const result = JSON.parse(sessionStorage.getItem('churnResult'));
+
+if (!result) {
+    document.getElementById('resultContent').innerHTML = `
+        <div style="padding:2rem;">
+            <h3 style="margin-top:1rem;color:var(--dark);">Aucun résultat disponible</h3>
+            <p style="color:var(--gray);margin-top:0.5rem;">Veuillez d'abord effectuer une prédiction.</p>
+            <a href="/api/test/" class="btn btn-primary" style="margin-top:1.5rem;">
+                Aller au Test
+            </a>
+        </div>
+    `;
+} else {
+    // Main result
+    const riskClass = result.risk_level === 'Faible' ? 'risk-low' : result.risk_level === 'Modéré' ? 'risk-medium' : 'risk-high';
+    const riskColor = result.risk_level === 'Faible' ? 'var(--success)' : result.risk_level === 'Modéré' ? 'var(--warning)' : 'var(--danger)';
+
+    document.getElementById('resultContent').innerHTML = `
+        <div style="margin-bottom:1rem;">
+            <span class="risk-badge ${riskClass}" style="font-size:1.1rem;padding:12px 24px;">
+                Risque ${result.risk_level}
+            </span>
+        </div>
+        <h2 style="font-size:2.5rem;font-weight:800;color:${riskColor};margin-bottom:0.5rem;">
+            Désabonnement: ${result.churn_label}
+        </h2>
+        <p style="font-size:3rem;font-weight:700;color:var(--dark);margin:0.5rem 0;">
+            ${(result.probability * 100).toFixed(1)}%
+        </p>
+        <p style="color:var(--gray);font-size:1rem;">Probabilité de désabonnement</p>
+    `;
+
+    // Input variables
+    if (result.inputs) {
+        const inputDiv = document.getElementById('inputVars');
+        const inputLabels = {
+            gender: { label: 'Genre', values: { '0': 'Femme', '1': 'Homme' } },
+            SeniorCitizen: { label: 'Senior', values: { '0': 'Non', '1': 'Oui' } },
+            Partner: { label: 'Partenaire', values: { '0': 'Non', '1': 'Oui' } },
+            Dependents: { label: 'Personnes à charge', values: { '0': 'Non', '1': 'Oui' } },
+            tenure: { label: 'Ancienneté', suffix: ' mois' },
+            MonthlyCharges: { label: 'Frais mensuels', prefix: '$' },
+            TotalCharges: { label: 'Total facturé', prefix: '$' },
+            InternetService_Fiber_optic: { label: 'Fibre optique', values: { '0': 'Non', '1': 'Oui' } },
+            InternetService_No: { label: 'Pas d\'internet', values: { '0': 'Non', '1': 'Oui' } },
+            Contract_One_year: { label: 'Contrat 1 an', values: { '0': 'Non', '1': 'Oui' } },
+            Contract_Two_year: { label: 'Contrat 2 ans', values: { '0': 'Non', '1': 'Oui' } },
+        };
+
+        let inputHTML = '';
+        for (const [key, val] of Object.entries(result.inputs)) {
+            const conf = inputLabels[key];
+            let displayVal = val;
+            if (conf && conf.values) displayVal = conf.values[val] || val;
+            else if (conf && conf.prefix) displayVal = conf.prefix + parseFloat(val).toFixed(2);
+            else if (conf && conf.suffix) displayVal = val + conf.suffix;
+
+            inputHTML += `
+                <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:var(--bg);border-radius:8px;">
+                    <span style="color:var(--gray);font-size:0.9rem;">
+                        ${conf ? conf.label : key}
+                    </span>
+                    <span style="font-weight:600;color:var(--dark);">${displayVal}</span>
+                </div>
+            `;
+        }
+        inputDiv.innerHTML = inputHTML;
+    }
+
+    // Fetch model info for odds ratios
+    fetch('/api/model-info/').then(r => r.json()).then(data => {
+        const features = data.features;
+        const ors = data.odds_ratios;
+        const coeffs = data.coefficients;
+
+        // Sort by absolute impact
+        const sorted = features.map((f, i) => ({
+            name: f,
+            label: featureLabels[f] || f,
+            or: ors[i],
+            coeff: coeffs[i],
+            impact: Math.abs(ors[i] - 1)
+        })).sort((a, b) => b.impact - a.impact);
+
+        // Feature chart
+        const chartDiv = document.getElementById('featureChart');
+        const canvas = document.createElement('canvas');
+        chartDiv.appendChild(canvas);
+
+        const topFeatures = sorted.slice(0, 8);
+        const chartColors = topFeatures.map(f => f.or > 1 ? 'rgba(239, 68, 68, 0.8)' : 'rgba(16, 185, 129, 0.8)');
+
+        new Chart(canvas, {
+            type: 'bar',
+            data: {
+                labels: topFeatures.map(f => f.label),
+                datasets: [{
+                    label: 'Odds Ratio',
+                    data: topFeatures.map(f => f.or),
+                    backgroundColor: chartColors,
+                    borderRadius: 6,
+                    barThickness: 28
+                }]
+            },
+            options: {
+                indexAxis: 'y',
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: ctx => `OR = ${ctx.parsed.x.toFixed(4)} (${ctx.parsed.x > 1 ? 'augmente' : 'réduit'} le risque)`
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        grid: { color: 'rgba(0,0,0,0.05)' },
+                        title: { display: true, text: 'Odds Ratio', font: { weight: '600' } }
+                    },
+                    y: {
+                        grid: { display: false }
+                    }
+                }
+            }
+        });
+
+        // Odds table
+        const tableDiv = document.getElementById('oddsTable');
+        let tableHTML = `
+            <table style="width:100%;border-collapse:collapse;font-size:0.9rem;">
+                <thead>
+                    <tr style="background:var(--bg);">
+                        <th style="padding:12px 16px;text-align:left;font-weight:600;color:var(--dark);">Variable</th>
+                        <th style="padding:12px 16px;text-align:center;font-weight:600;color:var(--dark);">Coefficient</th>
+                        <th style="padding:12px 16px;text-align:center;font-weight:600;color:var(--dark);">Odds Ratio</th>
+                        <th style="padding:12px 16px;text-align:left;font-weight:600;color:var(--dark);">Impact</th>
+                    </tr>
+                </thead>
+                <tbody>
+        `;
+        sorted.forEach((f, i) => {
+            const bgColor = i % 2 === 0 ? 'var(--white)' : 'var(--bg)';
+            const impactColor = f.or > 1 ? 'var(--danger)' : 'var(--success)';
+            const impactText = f.or > 1 ? 'Augmente le risque' : 'Réduit le risque';
+            tableHTML += `
+                <tr style="background:${bgColor};">
+                    <td style="padding:12px 16px;font-weight:500;color:var(--dark);">
+                        ${f.label}
+                    </td>
+                    <td style="padding:12px 16px;text-align:center;color:${f.coeff > 0 ? 'var(--danger)' : 'var(--success)'};font-weight:600;">
+                        ${f.coeff > 0 ? '+' : ''}${f.coeff.toFixed(4)}
+                    </td>
+                    <td style="padding:12px 16px;text-align:center;font-weight:700;color:${impactColor};">
+                        ${f.or.toFixed(4)}
+                    </td>
+                    <td style="padding:12px 16px;">
+                        <span style="display:inline-flex;align-items:center;gap:6px;color:${impactColor};font-weight:500;">
+                            ${impactText}
+                        </span>
+                    </td>
+                </tr>
+            `;
+        });
+        tableHTML += '</tbody></table>';
+        tableDiv.innerHTML = tableHTML;
+
+        // Recommendation
+        const recDiv = document.getElementById('recommendation');
+        let recHTML = '';
+        if (result.risk_level === 'Élevé') {
+            recHTML = `
+                <div style="padding:1.25rem;background:rgba(239,68,68,0.05);border-radius:10px;border-left:4px solid var(--danger);">
+                    <p style="margin-bottom:0.75rem;"><strong style="color:var(--danger);">Action immédiate requise</strong></p>
+                    <p>${result.recommendation}</p>
+                    <ul style="margin-top:0.75rem;padding-left:1.25rem;color:var(--dark);">
+                        <li>Contacter le client dans les 48h</li>
+                        <li>Proposer une offre de rétention personnalisée</li>
+                        <li>Évaluer la possibilité de réduire les frais mensuels</li>
+                        <li>Proposer une migration vers un contrat plus long</li>
+                    </ul>
+                </div>
+            `;
+        } else if (result.risk_level === 'Modéré') {
+            recHTML = `
+                <div style="padding:1.25rem;background:rgba(245,158,11,0.05);border-radius:10px;border-left:4px solid var(--warning);">
+                    <p style="margin-bottom:0.75rem;"><strong style="color:var(--warning);">Surveillance recommandée</strong></p>
+                    <p>${result.recommendation}</p>
+                    <ul style="margin-top:0.75rem;padding-left:1.25rem;color:var(--dark);">
+                        <li>Envoyer une offre promotionnelle</li>
+                        <li>Proposer un upgrade de service</li>
+                        <li>Programmer un appel de satisfaction</li>
+                    </ul>
+                </div>
+            `;
+        } else {
+            recHTML = `
+                <div style="padding:1.25rem;background:rgba(16,185,129,0.05);border-radius:10px;border-left:4px solid var(--success);">
+                    <p style="margin-bottom:0.75rem;"><strong style="color:var(--success);">Client fidèle</strong></p>
+                    <p>${result.recommendation}</p>
+                    <ul style="margin-top:0.75rem;padding-left:1.25rem;color:var(--dark);">
+                        <li>Maintenir la qualité de service</li>
+                        <li>Proposer des programmes de fidélité</li>
+                        <li>Surveiller les changements de comportement</li>
+                    </ul>
+                </div>
+            `;
+        }
+        recDiv.innerHTML = recHTML;
+    });
+}
+</script>
+{% endblock %}
